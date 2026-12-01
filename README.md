@@ -56,6 +56,24 @@ npm run preview               # 预览构建产物
 > 本次前端只是 `npm create vue` 生成的脚手架，**尚未接入后端 API**，
 > 打开后是 Vue 的默认欢迎页；组件、路由、接口调用留到下一阶段。
 
+### 练习作业：班级作业提交板
+
+`frontend/src/App.vue` 用已讲过的 Vue 知识实现了「班级作业提交板」，不拆组件、不接后端：
+
+- 页头：课程信息、当天日期、`v-html` 固定提示与外链
+- 统计：已提交 / 未提交 / 完成率（`computed`），进度条用 `:style` + `:class` 对象语法，
+  并按「个人主页 / 聊天机器人 / 其他」统计数量
+- 表单：`v-model.trim` 必填校验（错误提示在输入框下方）、作业类型下拉、备注 100 字计数
+- 列表：`v-for` + `:key`、项目链接可点击、删除、确认清空、空列表提示
+
+启动方式不变：
+
+```bash
+cd frontend
+npm install
+npm run dev                   # http://localhost:5173
+```
+
 ## 仓库卫生
 
 根目录 `.gitignore` 与 `frontend/.gitignore` 已忽略：`node_modules/`、`dist/`、

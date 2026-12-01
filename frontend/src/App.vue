@@ -13,16 +13,27 @@ const form = reactive({
   note: ''
 })
 
+const errors = reactive({
+  studentId: '',
+  name: '',
+  projectUrl: ''
+})
+
 const submittedCount = computed(() => records.value.length)
 const remainingCount = computed(() => Math.max(TOTAL - submittedCount.value, 0))
 const rate = computed(() =>
   Math.min(100, Math.round((submittedCount.value / TOTAL) * 100))
 )
 
-const progressClass = computed(() => ({
-  done: rate.value >= 100,
-  doing: rate.value > 0 && rate.value < 100
-}))
+const typeCounts = computed(() => {
+  const counts = { personal: 0, chat: 0, other: 0 }
+  records.value.forEach((record) => {
+    if (record.type === '个人主页') counts.personal += 1
+    else if (record.type === '聊天机器人') counts.chat += 1
+    else counts.other += 1
+  })
+  return counts
+})
 
 const today = new Date().toLocaleDateString('zh-CN')
 const noticeHtml =
@@ -32,6 +43,14 @@ const guideUrl = 'https://cn.vuejs.org/guide/introduction.html'
 let nextId = 1
 
 function submitForm() {
+  errors.studentId = form.studentId ? '' : '请输入学号'
+  errors.name = form.name ? '' : '请输入姓名'
+  errors.projectUrl = form.projectUrl ? '' : '请输入项目地址'
+
+  if (errors.studentId || errors.name || errors.projectUrl) {
+    return
+  }
+
   records.value.push({
     id: nextId++,
     studentId: form.studentId,
@@ -49,6 +68,9 @@ function resetForm() {
   form.projectUrl = ''
   form.type = '个人主页'
   form.note = ''
+  errors.studentId = ''
+  errors.name = ''
+  errors.projectUrl = ''
 }
 
 function removeRecord(id) {
@@ -91,10 +113,22 @@ function clearAll() {
         </div>
       </div>
 
+      <div class="type-stats">
+        <span class="type-item">
+          个人主页 <strong>{{ typeCounts.personal }}</strong>
+        </span>
+        <span class="type-item">
+          聊天机器人 <strong>{{ typeCounts.chat }}</strong>
+        </span>
+        <span class="type-item">
+          其他 <strong>{{ typeCounts.other }}</strong>
+        </span>
+      </div>
+
       <div class="progress">
         <div
           class="progress-bar"
-          :class="progressClass"
+          :class="{ done: rate >= 100, doing: rate > 0 && rate < 100 }"
           :style="{ width: rate + '%' }"
         ></div>
       </div>
@@ -120,6 +154,7 @@ function clearAll() {
             type="text"
             placeholder="例如 20230001"
           />
+          <p v-if="errors.studentId" class="error">{{ errors.studentId }}</p>
         </div>
 
         <div class="field">
@@ -130,6 +165,7 @@ function clearAll() {
             type="text"
             placeholder="你的姓名"
           />
+          <p v-if="errors.name" class="error">{{ errors.name }}</p>
         </div>
 
         <div class="field full">
@@ -140,6 +176,7 @@ function clearAll() {
             type="text"
             placeholder="https://github.com/你的用户名/项目"
           />
+          <p v-if="errors.projectUrl" class="error">{{ errors.projectUrl }}</p>
         </div>
 
         <div class="field">
@@ -152,7 +189,10 @@ function clearAll() {
         </div>
 
         <div class="field full">
-          <label for="note">备注</label>
+          <div class="label-row">
+            <label for="note">备注</label>
+            <span class="counter">{{ form.note.length }}/100</span>
+          </div>
           <textarea
             id="note"
             v-model="form.note"
@@ -328,6 +368,51 @@ h1 {
   background: #ecfdf5;
   color: #0f766e;
   font-size: 13px;
+}
+
+.notice strong {
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.type-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.type-item {
+  flex: 1;
+  min-width: 110px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 13px;
+  text-align: center;
+}
+
+.type-item strong {
+  margin-left: 4px;
+  color: #1d4ed8;
+}
+
+.error {
+  margin: 0;
+  color: #dc2626;
+  font-size: 13px;
+}
+
+.label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.counter {
+  color: #94a3b8;
+  font-size: 12px;
 }
 
 h2 {
