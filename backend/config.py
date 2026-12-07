@@ -66,6 +66,35 @@ class Settings(BaseSettings):
     )
     stream: bool = Field(default=True, description="是否启用流式输出")
 
+    # ---- Agent 与搜索 ----
+    agent_max_steps: int = Field(
+        default=5,
+        ge=1,
+        le=10,
+        description="Agent 最多执行几轮工具调用，超过后强制模型直接回答",
+    )
+    agent_system_prompt: str = Field(
+        default=(
+            "你是一个可以联网搜索的助手。遇到需要最新信息、事实核查，"
+            "或用户明确要求搜索的问题时，调用 search_web 工具获取资料；"
+            "拿到搜索结果后用中文简洁回答，并说明信息来自搜索。"
+            "不要编造来源，也不要在没有依据时假装搜索过。"
+        ),
+        description="Agent 模式的系统提示词",
+    )
+    search_url: str = Field(
+        default="https://api.deepseek.com/v1/tools/search",
+        description="搜索工具接口地址（DeepSeek 搜索或兼容服务）",
+    )
+    search_count: int = Field(default=3, ge=1, le=10, description="默认返回的搜索结果条数")
+    search_timeout: float = Field(default=30.0, gt=0, description="搜索请求超时（秒）")
+    search_summary_limit: int = Field(
+        default=500,
+        ge=50,
+        le=2000,
+        description="单条搜索结果摘要的最大字符数，避免上下文过长",
+    )
+
     # ---- 网络 ----
     request_timeout: float = Field(
         default=60.0, gt=0, description="单次请求超时时间（秒）"
