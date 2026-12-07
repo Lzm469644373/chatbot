@@ -149,7 +149,8 @@ def test_agent_degrades_when_search_raises(settings, monkeypatch):
         assert response.status_code == 200
         data = response.json()
         assert data["reply"].startswith("搜索暂时不可用")
-        assert data["steps"] == [{"type": "search", "query": "天气", "count": 0}]
+        assert data["steps"][0]["count"] == 0
+        assert "search down" in data["steps"][0]["error"]
         assert data["sources"] == []
 
         tool_message = [

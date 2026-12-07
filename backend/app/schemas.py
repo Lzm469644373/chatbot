@@ -100,6 +100,7 @@ class AgentStep(BaseModel):
     type: str = "search"
     query: str = ""
     count: int = 0
+    error: str | None = None
 
 
 class AgentSource(BaseModel):

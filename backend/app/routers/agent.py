@@ -15,6 +15,7 @@ router = APIRouter(tags=["Agent"])
 @router.post(
     "/agent",
     response_model=AgentReply,
+    response_model_exclude_none=True,
     summary="Agent 对话（模型可调用 search_web 查询最新信息）",
 )
 def agent(

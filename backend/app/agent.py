@@ -133,15 +133,20 @@ def run_agent(
             if name == "search_web":
                 query = str(arguments.get("query") or "").strip()
                 count = arguments.get("count") or settings.search_count
+                step: dict[str, Any] = {
+                    "type": "search",
+                    "query": query,
+                    "count": 0,
+                }
                 try:
                     results = search_fn(query, count=count)
                 except Exception as exc:  # 工具异常也降级成错误结果
                     results = [{"error": f"{type(exc).__name__}: {exc}"}]
+                    step["error"] = str(exc)[:200]
 
                 usable = [item for item in results if item.get("url")]
-                steps.append(
-                    {"type": "search", "query": query, "count": len(usable)}
-                )
+                step["count"] = len(usable)
+                steps.append(step)
                 for item in usable:
                     sources.setdefault(
                         item["url"],
