@@ -21,6 +21,8 @@
 - **网页界面**：`GET /` 返回 `static/index.html`（纯 HTML + CSS + 原生 JS），
   可新建 / 切换 / 删除会话，消息走 `/chat/stream` 逐块渲染。
 - **学习功能**：`POST /study/word`，输入英文单词返回词性、释义和例句。
+- **Agent 模式**：`POST /agent`，模型可调用 `search_web` 工具联网搜索，
+  返回 `reply` + `steps`（搜索过程）+ `sources`（去重后的来源链接）。
 - **配置集中管理**：`config.py` + `pydantic-settings`，`.env` 覆盖，业务代码无硬编码；
   `api_key` 用 `SecretStr` 包装，接口响应里不会出现密钥。
 - **错误处理**：空消息 422、不存在的会话 404、没配 Key 503、模型服务异常 502。
@@ -67,6 +69,7 @@ python chat.py
 | `GET` | `/sessions/{session_id}/messages` | 查看某个会话的消息记录（可选 `keyword` 过滤） |
 | `DELETE` | `/sessions/{session_id}` | 清空某个会话 |
 | `POST` | `/study/word` | 学习功能：单词讲解 |
+| `POST` | `/agent` | Agent 对话：可调用搜索工具，返回步骤与来源 |
 | `GET` | `/health` | 健康检查（不调用模型） |
 
 ### 对话
@@ -152,6 +155,37 @@ curl -X POST http://127.0.0.1:8000/study/word \
 
 这个接口独立于会话，不写入任何 `session_id` 的历史；提示词由
 `CHATBOT_STUDY_SYSTEM_PROMPT` 配置，想换成「英语纠错」「学习小测」只要改提示词和请求字段。
+
+## Agent 模式（工具调用）
+
+`POST /agent` 的请求体与 `/chat` 相同，但模型可以调用 `search_web` 查最新信息：
+
+```bash
+curl -X POST http://127.0.0.1:8000/agent \
+  -H "Content-Type: application/json" \
+  -d '{"session_id":"u1","message":"最近 DeepSeek 有什么新模型？"}'
+```
+
+```json
+{
+  "session_id": "u1",
+  "reply": "根据搜索结果，……",
+  "steps": [{"type": "search", "query": "DeepSeek 新模型", "count": 3}],
+  "sources": [{"title": "…", "url": "https://…"}]
+}
+```
+
+循环逻辑（`app/agent.py`）：
+
+1. 会话历史 + 本轮问题 + `search_web` 工具定义发给模型；
+2. 模型返回 `tool_calls` 时执行搜索，把结果作为 `role: "tool"` 追加；
+3. 再次请求模型，直到没有新的 `tool_calls`；
+4. 最多 `CHATBOT_AGENT_MAX_STEPS`（默认 5）轮，超出后强制模型无工具直接回答。
+
+- 搜索失败不会 500：错误作为工具结果回传，模型降级回答；
+- 同一 URL 去重，`summary` 截断到 `CHATBOT_SEARCH_SUMMARY_LIMIT`；
+- 只有成功拿到最终回答才写入历史，失败不会留下半轮对话；
+- 模型超时 / 空回复返回 502，提示语可读。
 
 ## 网页界面
 
@@ -284,6 +318,12 @@ SQLAlchemy 负责生成列名和绑定参数，所以既保留了 SQL 的表达�
 | `CHATBOT_MAX_HISTORY_MESSAGES` | `20` | 发送给模型的最大条数（含 system） |
 | `CHATBOT_STREAM` | `true` | 命令行模式是否流式输出 |
 | `CHATBOT_REQUEST_TIMEOUT` | `60` | 请求超时（秒） |
+| `CHATBOT_AGENT_MAX_STEPS` | `5` | Agent 最多工具调用轮数 |
+| `CHATBOT_AGENT_SYSTEM_PROMPT` | 内置提示词 | Agent 模式系统提示词 |
+| `CHATBOT_SEARCH_URL` | `https://api.deepseek.com/v1/tools/search` | 搜索接口地址 |
+| `CHATBOT_SEARCH_COUNT` | `3` | 默认搜索结果条数 |
+| `CHATBOT_SEARCH_TIMEOUT` | `30` | 搜索超时（秒） |
+| `CHATBOT_SEARCH_SUMMARY_LIMIT` | `500` | 单条摘要最大字符数 |
 | `CHATBOT_DB_PATH` | `chat.db` | SQLite 数据库文件路径 |
 | `CHATBOT_SERVER_HOST` | `127.0.0.1` | HTTP 服务监听地址 |
 | `CHATBOT_SERVER_PORT` | `8000` | HTTP 服务监听端口 |
@@ -302,10 +342,13 @@ backend/
 │   ├── db.py               # Engine、Session 工厂、create_all（不删旧表）
 │   ├── store.py            # ORM 会话存储（路由只调用这里）
 │   ├── service.py          # 业务逻辑：取历史 → 调模型 → 写历史
+│   ├── agent.py            # Agent 循环：工具定义、tool_calls、强制收口
+│   ├── search.py           # search_web：DeepSeek 联网搜索（失败降级）
 │   ├── routers/
 │   │   ├── chat.py         # POST /chat、POST /chat/stream
 │   │   ├── sessions.py     # 会话管理接口
-│   │   └── study.py        # POST /study/word
+│   │   ├── study.py        # POST /study/word
+│   │   └── agent.py        # POST /agent
 │   └── __main__.py         # python -m app
 ├── config.py               # 配置模型 + get_settings()（lru_cache）
 ├── conversation.py         # system 消息、历史裁剪（CLI 与 API 共用）
@@ -318,6 +361,7 @@ backend/
 │   ├── test_api_chat.py    # 连续对话、会话隔离、空消息、单词讲解
 │   ├── test_api_sessions.py# 会话列表、消息记录、清空、404
 │   ├── test_api_stream.py  # stream=True、流式内容、流式后写入历史
+│   ├── test_agent.py       # Agent 工具调用、搜索降级、失败不留历史、最大轮数
 │   └── test_db.py          # 建表、历史连续、隔离、级联删除、重开库仍在
 ├── static/
 │   └── index.html          # 聊天页面（由后端挂载到 /）
@@ -348,6 +392,7 @@ pytest
 | `tests/test_db.py` | 建表成功、同一会话历史连续、不同会话隔离、删除会话后消息级联消失、重新打开数据库数据仍在、旧库兼容、事务回滚 |
 | `tests/test_api_web.py` | `GET /` 返回 index.html、页面不含 Key、挂载静态目录后 `/chat` 与 `/docs` 仍正常 |
 | `tests/test_api_search.py` | 不传关键词返回完整历史、传入后只返回当前会话的匹配消息且顺序不变、无匹配返回空列表、未知会话 404 |
+| `tests/test_agent.py` | 工具调用与来源去重、搜索失败降级、无工具直接回答、失败不留半轮历史、最大轮数强制收口 |
 
 ## 设计说明
 
@@ -373,6 +418,8 @@ pytest
     路径；放在路由之后，`/chat`、`/sessions` 先匹配，页面只在没有接口命中时兜底。
 11. **为什么事务放在 `append_turn`**：用户消息和助手回复必须同生共死；两条记录在同一个 Session
     里 commit，失败时 rollback，不会留下「只有提问没有回复」的半轮对话。
+12. **Agent 为什么要限制轮数**：模型可能反复调用工具；`CHATBOT_AGENT_MAX_STEPS` 兜底，
+    超出后追加一条「不要再调用工具」的指令再请求，保证请求一定会结束。
 
 ## 开发流程
 
@@ -384,6 +431,7 @@ pytest
 - `feat/web-frontend`：聊天页面 + 静态托管 + 前端测试
 - `feat/orm-store`：SQLAlchemy ORM 模型与存储模块重构
 - `feat/message-search`：历史消息关键词查询、测试与文档
+- `feat/agent-loop`：Agent 工具调用循环 + 搜索工具 + 测试
 - `main`：只通过 PR 合并
 
 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)：
