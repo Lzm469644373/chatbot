@@ -44,6 +44,12 @@ def isolated_env(request, monkeypatch):
         "CHATBOT_SERVER_HOST",
         "CHATBOT_SERVER_PORT",
         "CHATBOT_DB_PATH",
+        "CHATBOT_AGENT_MAX_STEPS",
+        "CHATBOT_AGENT_SYSTEM_PROMPT",
+        "CHATBOT_SEARCH_URL",
+        "CHATBOT_SEARCH_COUNT",
+        "CHATBOT_SEARCH_TIMEOUT",
+        "CHATBOT_SEARCH_SUMMARY_LIMIT",
     ):
         monkeypatch.delenv(name, raising=False)
 
