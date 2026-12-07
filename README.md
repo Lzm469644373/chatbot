@@ -1,67 +1,99 @@
-# 聊天机器人（backend + frontend）
+# Agent 聊天助手（Vue 3 + FastAPI）
 
-仓库从本次作业起改成了清晰的前后端两目录结构：
+一个可以从网页使用的 Agent 聊天应用：后端是 FastAPI + SQLAlchemy ORM + SQLite，
+模型可以调用 `search_web` 工具联网搜索；前端是 Vue 3 单页应用，用 Vue Router 管理页面、
+Pinia 管理会话 / 消息 / Agent 状态，构建后由 FastAPI 在 8000 端口同源托管。
 
 ```
 chatbot/
-├── backend/     # 聊天机器人后端：FastAPI + SQLAlchemy ORM + SQLite + 自带网页聊天界面
-└── frontend/    # Vue 3 + Vite 空工程（脚手架，尚未接入 API）
+├── backend/     # FastAPI + SQLAlchemy + SQLite + Agent 循环
+├── frontend/    # Vue 3 + Vite + Vue Router + Pinia
+└── docs/        # 软件设计说明书 + 界面截图
 ```
 
-## backend/：后端
+## 快速开始
 
-技术栈：Python 3.10+、FastAPI、SQLAlchemy 2.x、SQLite。
+### 1. 后端（必须进入 backend/ 目录）
 
 ```bash
 cd backend
 pip install -r requirements.txt
 copy .env.example .env        # Windows；Linux/macOS 用 cp
-# 编辑 .env，至少填写 CHATBOT_API_KEY
-python -m app                 # 启动服务：http://127.0.0.1:8000
+# 编辑 .env，填写 CHATBOT_API_KEY
+python -m app                 # http://127.0.0.1:8000
 ```
 
-> 所有后端命令都必须在 `backend/` 目录下执行：`chat.db`、`static/` 都相对这个目录解析。
-
-- 接口文档：<http://127.0.0.1:8000/docs>
-- 自带的网页聊天界面：<http://127.0.0.1:8000>
-- 测试：
-
-  ```bash
-  cd backend
-  pytest -v
-  # 41 passed（离线，mock 模型客户端，不需要真实 Key）
-  ```
-
-- 数据库：`backend/chat.db`（SQLite，启动时自动建表），已被 `.gitignore` 忽略，
-  旧的聊天记录可以继续读取。
-- 更详细的功能、接口、ORM 与 ER 图说明见 [`backend/README.md`](backend/README.md)。
-
-## frontend/：前端
-
-技术栈：Vue 3 + Vite（JavaScript）。
+### 2. 前端开发模式（可选，改前端时用）
 
 ```bash
 cd frontend
 npm install
-npm run dev                   # 浏览器打开 http://localhost:5173
+npm run dev                   # http://localhost:5173
 ```
 
-其他命令：
+开发时 Vite 会把 `/api` 代理到 `http://127.0.0.1:8000`，改代码有热更新。
+
+### 3. 生产模式：由后端托管前端
 
 ```bash
-npm run build                 # 生产构建
-npm run preview               # 预览构建产物
+cd frontend
+npm install
+npm run build                 # 产物在 frontend/dist（已 gitignore）
+
+cd ../backend
+python -m app                 # 浏览器打开 http://127.0.0.1:8000
 ```
 
-> 本次前端只是 `npm create vue` 生成的脚手架，**尚未接入后端 API**，
-> 打开后是 Vue 的默认欢迎页；组件、路由、接口调用留到下一阶段。
+`app/main.py` 会优先托管 `frontend/dist`，并对 `/chat/u1` 这类前端路由做 SPA fallback；
+没有构建产物时退回旧版 `backend/static/index.html`，所以只跑后端也不会白屏。
+
+## 功能
+
+- **普通对话 / 流式对话**：`POST /chat`、`POST /chat/stream`（`stream=True`，逐块返回）
+- **会话管理**：`GET /sessions`、`GET /sessions/{id}/messages`（支持 `?keyword=`）、`DELETE`
+- **Agent 模式**：`POST /agent`，模型调用 `search_web`，返回 `reply` + `steps` + `sources`
+- **持久化**：SQLite + SQLAlchemy ORM，重启后历史仍在；旧 `chat.db` 直接兼容
+- **前端**：
+  - 路由：`/chat/:sessionId?`、`/about`（会话管理）、404
+  - 会话列表 / 新建 / 切换 / 删除，切换时加载历史
+  - 普通聊天走流式渲染；Agent 模式展示搜索步骤与来源链接
+  - 发送中禁用、可停止、自动滚动、窄屏自适应
+- **安全**：Key 只在后端读取，页面与接口响应里都不出现
+
+## 接口一览
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/chat` | 普通对话 |
+| POST | `/chat/stream` | 流式对话（纯文本分块） |
+| POST | `/agent` | Agent 对话（工具调用 + steps + sources） |
+| GET | `/sessions` | 会话 ID 列表 |
+| GET | `/sessions/{id}/messages` | 历史消息，可选 `keyword` |
+| DELETE | `/sessions/{id}` | 删除会话 |
+| POST | `/study/word` | 学习功能：单词讲解 |
+| GET | `/health` | 健康检查 |
+
+接口文档：<http://127.0.0.1:8000/docs>
+
+## 测试
+
+```bash
+cd backend
+pytest -v
+# 48 passed（离线，mock 模型与搜索，不需要真实 Key）
+```
+
+## 文档
+
+- 软件设计说明书：[`docs/软件设计说明书.md`](docs/软件设计说明书.md)
+- 界面截图：[`docs/images/`](docs/images/)
 
 ## 仓库卫生
 
-根目录 `.gitignore` 与 `frontend/.gitignore` 已忽略：`node_modules/`、`dist/`、
-`.env`、`*.db`、`__pycache__/` 等；仓库里不会提交依赖目录、构建产物、密钥或数据库文件。
+`.gitignore` 已忽略 `.env`、`*.db`、`node_modules/`、`dist/`、`__pycache__/` 等，
+仓库里不会提交依赖目录、构建产物、密钥或数据库文件。
 
 ## 开发流程
 
-`main` 分支受保护，改动都走功能分支 + PR，提交信息遵循
+`main` 分支受保护，功能改动走「功能分支 → PR」，提交信息遵循
 [Conventional Commits](https://www.conventionalcommits.org/)。

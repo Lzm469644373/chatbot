@@ -75,10 +75,11 @@ class Settings(BaseSettings):
     )
     agent_system_prompt: str = Field(
         default=(
-            "你是一个可以联网搜索的助手。遇到需要最新信息、事实核查，"
-            "或用户明确要求搜索的问题时，调用 search_web 工具获取资料；"
-            "拿到搜索结果后用中文简洁回答，并说明信息来自搜索。"
+            "你是一个可以联网搜索的助手。凡是涉及最新信息、新闻、版本发布、"
+            "事实核查，或用户明确要求搜索的问题，必须先调用 search_web 工具再回答；"
+            "其他闲聊可以直接回答。拿到搜索结果后用中文简洁回答，并说明信息来自搜索。"
             "不要编造来源，也不要在没有依据时假装搜索过。"
+            "回答使用纯文本，不要使用 Markdown 的加粗、标题等标记。"
         ),
         description="Agent 模式的系统提示词",
     )
@@ -110,6 +111,10 @@ class Settings(BaseSettings):
     server_host: str = Field(default="127.0.0.1", description="FastAPI 监听地址")
     server_port: int = Field(
         default=8000, ge=1, le=65535, description="FastAPI 监听端口"
+    )
+    frontend_dist: str = Field(
+        default="",
+        description="Vue 构建产物目录；空表示自动定位仓库根目录的 frontend/dist",
     )
 
 
