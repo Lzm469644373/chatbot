@@ -18,9 +18,13 @@ watch(
   async (raw) => {
     const id = Array.isArray(raw) ? raw[0] : raw
     if (!id) {
-      if (!store.sessions.length) await store.loadSessions()
-      const nextId = store.sessions[0]?.id || store.createSession()
-      router.replace({ name: 'chat', params: { sessionId: nextId } })
+      try {
+        if (!store.sessions.length) await store.loadSessions()
+        const nextId = store.sessions[0]?.id || store.createSession()
+        router.replace({ name: 'chat', params: { sessionId: nextId } })
+      } catch (err) {
+        toast.value = err.message || '无法加载会话列表，请确认后端已启动'
+      }
       return
     }
     await store.loadMessages(id)
