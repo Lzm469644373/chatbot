@@ -50,6 +50,7 @@ def isolated_env(request, monkeypatch):
         "CHATBOT_SEARCH_COUNT",
         "CHATBOT_SEARCH_TIMEOUT",
         "CHATBOT_SEARCH_SUMMARY_LIMIT",
+        "CHATBOT_FRONTEND_DIST",
     ):
         monkeypatch.delenv(name, raising=False)
 

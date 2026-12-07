@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from openai import APIError
 
@@ -18,8 +18,18 @@ from app.routers import agent, chat, sessions, study
 from app.store import SessionStore
 from config import ConfigError, Settings, load_settings
 
-# 前端页面目录：chatbot/static/index.html
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+# 旧版单文件聊天页（没有构建 Vue 前端时的兜底）
+LEGACY_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+# Vue 构建产物默认位置：仓库根目录的 frontend/dist
+DEFAULT_FRONTEND_DIST = (
+    Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+)
+
+
+def _resolve_frontend_dir(settings: Settings) -> Path:
+    if settings.frontend_dist.strip():
+        return Path(settings.frontend_dist).expanduser().resolve()
+    return DEFAULT_FRONTEND_DIST
 
 
 def create_app(
@@ -79,10 +89,35 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok", "model": app_settings.model}
 
-    # 静态页面必须最后挂载：先注册 /chat、/sessions 等路由，
-    # 再挂 "/"，否则 StaticFiles 会把接口请求一起吞掉。
-    if STATIC_DIR.is_dir():
-        app.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static")
+    # 前端托管：优先用 Vue 构建产物（frontend/dist），并做 SPA fallback；
+    # 没有构建产物时退回旧版单文件页面。必须在所有 API 路由之后注册，
+    # 否则 /chat、/sessions 会被兜底路由吞掉。
+    frontend_dir = _resolve_frontend_dir(app_settings)
+    if frontend_dir.is_dir():
+        assets_dir = frontend_dir / "assets"
+        if assets_dir.is_dir():
+            app.mount(
+                "/assets", StaticFiles(directory=str(assets_dir)), name="assets"
+            )
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def spa_fallback(full_path: str) -> FileResponse:
+            # 静态文件（favicon、图片等）直接返回；其余路径交给前端路由
+            candidate = (frontend_dir / full_path).resolve()
+            if (
+                full_path
+                and candidate.is_file()
+                and candidate.is_relative_to(frontend_dir)
+            ):
+                return FileResponse(candidate)
+            return FileResponse(frontend_dir / "index.html")
+
+    elif LEGACY_STATIC_DIR.is_dir():
+        app.mount(
+            "/",
+            StaticFiles(directory=str(LEGACY_STATIC_DIR), html=True),
+            name="static",
+        )
 
     return app
 
