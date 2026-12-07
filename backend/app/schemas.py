@@ -88,3 +88,31 @@ class WordReply(BaseModel):
 
     word: str
     explanation: str
+
+
+class AgentRequest(ChatRequest):
+    """``POST /agent`` 的请求体，与 ``/chat`` 相同。"""
+
+
+class AgentStep(BaseModel):
+    """Agent 执行过程中的一步（目前只有搜索）。"""
+
+    type: str = "search"
+    query: str = ""
+    count: int = 0
+
+
+class AgentSource(BaseModel):
+    """搜索来源，前端渲染成可点击链接。"""
+
+    title: str = ""
+    url: str
+
+
+class AgentReply(BaseModel):
+    """``POST /agent`` 的响应：回复 + 工具步骤 + 来源。"""
+
+    session_id: str
+    reply: str
+    steps: list[AgentStep] = Field(default_factory=list)
+    sources: list[AgentSource] = Field(default_factory=list)

@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from openai import APIError
 
-from app.routers import chat, sessions, study
+from app.routers import agent, chat, sessions, study
 from app.store import SessionStore
 from config import ConfigError, Settings, load_settings
 
@@ -48,10 +48,10 @@ def create_app(
 
     app = FastAPI(
         title="聊天机器人 API",
-        version="2.0.0",
+        version="3.0.0",
         description=(
             "聊天机器人 HTTP 服务：连续对话、SQLite 会话持久化、"
-            "流式输出，以及由后端托管的网页聊天界面。"
+            "流式输出、Agent 工具调用，以及由后端托管的 Vue 前端。"
         ),
         lifespan=lifespan,
     )
@@ -73,6 +73,7 @@ def create_app(
     app.include_router(chat.router)
     app.include_router(sessions.router)
     app.include_router(study.router)
+    app.include_router(agent.router)
 
     @app.get("/health", tags=["运维"], summary="健康检查（不调用模型）")
     def health() -> dict[str, str]:

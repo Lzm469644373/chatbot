@@ -26,24 +26,31 @@ def build_client(settings: Settings) -> OpenAI:
 def create_completion(
     client: Any,
     settings: Settings,
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     *,
     stream: bool | None = None,
+    tools: list[dict[str, Any]] | None = None,
+    tool_choice: str | None = None,
 ) -> Any:
     """发起一次对话请求。
 
     ``stream`` 显式传入时以它为准（HTTP 的 ``/chat`` 需要 ``stream=False``，
     ``/chat/stream`` 需要 ``stream=True``）；不传时沿用 ``CHATBOT_STREAM``。
-    model / temperature / stream 都显式写出来，便于单元测试断言「确实按配置传参」。
+    ``tools`` 只在 Agent 模式传入；不传时不带工具参数，普通对话行为不变。
     """
     use_stream = settings.stream if stream is None else stream
-    return client.chat.completions.create(
-        model=settings.model,
-        messages=messages,
-        temperature=settings.temperature,
-        stream=use_stream,
-        **({"max_tokens": settings.max_tokens} if settings.max_tokens else {}),
-    )
+    kwargs: dict[str, Any] = {
+        "model": settings.model,
+        "messages": messages,
+        "temperature": settings.temperature,
+        "stream": use_stream,
+    }
+    if settings.max_tokens:
+        kwargs["max_tokens"] = settings.max_tokens
+    if tools:
+        kwargs["tools"] = tools
+        kwargs["tool_choice"] = tool_choice or "auto"
+    return client.chat.completions.create(**kwargs)
 
 
 def extract_reply(response: Any) -> str:
