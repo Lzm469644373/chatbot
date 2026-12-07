@@ -18,8 +18,8 @@
 - **SQLAlchemy ORM**：`ChatSession` / `ChatMessage` 两个声明式模型映射两张表，
   存储层不再手写 SQL；旧 `chat.db` 可直接打开，无需迁移。
 - **会话管理**：`GET /sessions`、`GET /sessions/{id}/messages`、`DELETE /sessions/{id}`。
-- **网页界面**：`GET /` 返回 `static/index.html`（纯 HTML + CSS + 原生 JS），
-  可新建 / 切换 / 删除会话，消息走 `/chat/stream` 逐块渲染。
+- **网页界面**：优先托管 Vue 构建产物 `../frontend/dist`（Router + Pinia），
+  没有构建产物时退回旧版 `static/index.html`；SPA 深链刷新由后端 fallback。
 - **学习功能**：`POST /study/word`，输入英文单词返回词性、释义和例句。
 - **Agent 模式**：`POST /agent`，模型可调用 `search_web` 工具联网搜索，
   返回 `reply` + `steps`（搜索过程）+ `sources`（去重后的来源链接）。
@@ -189,16 +189,22 @@ curl -X POST http://127.0.0.1:8000/agent \
 
 ## 网页界面
 
-启动服务后访问 <http://127.0.0.1:8000>，看到的就是 `static/index.html`。
-单文件、内联样式与脚本，没有引入 React / Vue 等任何 CDN 框架。
+前端是 `frontend/` 里的 Vue 3 单页应用（Vue Router + Pinia），先构建再由后端托管：
 
-- 左侧会话栏：`GET /sessions` 拉列表，支持新建、切换、删除（`DELETE /sessions/{id}`）
-- 右侧消息区：`GET /sessions/{id}/messages` 加载历史，发送后走 `POST /chat/stream` 逐块渲染
-- 顶部「清空当前会话」：删除该会话的全部记录
-- 新建会话在本地生成 `s-<时间戳>` 的 ID，发出第一条消息时由后端写入数据库
+```bash
+cd ../frontend
+npm install
+npm run build          # 产物在 frontend/dist
+# 然后回到 backend 启动服务
+python -m app          # 打开 http://127.0.0.1:8000
+```
 
-静态页面与 API 共用一个 FastAPI 应用：所有路由先注册，`StaticFiles` 最后挂到 `/`，
-所以 `/chat`、`/sessions`、`/docs` 不会被静态目录「吞掉」。
+- 有 `frontend/dist` 时：`/assets` 挂载静态资源，其余路径 fallback 到 `index.html`，
+  刷新 `/chat/u1` 不会 404；
+- 没有构建产物时：退回 `static/index.html`（旧版单页），保证 `GET /` 仍可用；
+- `/chat`、`/sessions`、`/docs` 等 API 路由先注册，不会被 fallback 吞掉。
+
+前端开发时用 Vite 的 5173 端口 + `/api` 代理，不需要每次 build（见仓库根 README）。
 
 ### 错误约定
 
